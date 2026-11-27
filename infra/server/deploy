@@ -16,8 +16,9 @@ git -C "$base/repo" merge-base --is-ancestor "$sha" origin/main
 release="$base/releases/$sha"
 mkdir -p "$base/releases" "$base/backups"
 if [[ ! -d $release ]]; then
-  mkdir "$release"
-  git -C "$base/repo" archive "$sha" | tar -x -C "$release"
+  temporary=$(mktemp -d "$base/releases/.source-$sha-XXXXXX")
+  git -C "$base/repo" archive "$sha" | tar -x -C "$temporary"
+  mv "$temporary" "$release"
 fi
 cd "$release"
 python3 scripts/prepare_server.py
@@ -33,7 +34,8 @@ compose=(docker compose --project-name ai-support-server --env-file "$base/share
 # Fetch only the explicitly pinned third-party images.
 "${compose[@]}" pull db gateway agent-init
 "${compose[@]}" run --rm --no-deps --entrypoint nginx web -t
-previous=$(readlink -f "$base/current" || true)
+previous=
+if [[ -L $base/current ]]; then previous=$(readlink -f "$base/current"); fi
 changed=0
 recover() {
   code=$?
