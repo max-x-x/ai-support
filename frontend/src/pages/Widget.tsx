@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ClientChat } from "../components/ClientChat";
 import type { ClientTransport } from "../api";
 import { widgetTransport } from "../widgetTransport";
+import { validWidgetOrigin } from "../widgetOrigin";
 
 export function Widget() {
   const [transport, setTransport] = useState<ClientTransport | null>(null);
@@ -14,7 +15,7 @@ export function Widget() {
     !!nonce &&
     /^[a-z0-9][a-z0-9-]{2,63}$/.test(site) &&
     !!parentOrigin &&
-    /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(parentOrigin) &&
+    validWidgetOrigin(parentOrigin) &&
     window.parent !== window;
   useEffect(() => {
     if (!valid) return;
