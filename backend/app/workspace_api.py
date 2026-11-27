@@ -1,7 +1,6 @@
 """Versioned workspace configuration and factual operational summaries."""
 
 from typing import Literal
-from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, Request
@@ -10,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .db import many, one, pool
 from .domain import emit, snapshot
+from .origins import valid_widget_origin
 from .security import client, error, staff
 
 router = APIRouter()
@@ -32,22 +32,11 @@ class SiteInput(BaseModel):
 
     @field_validator("origins")
     @classmethod
-    def local_origins(cls, values):
+    def allowed_origins(cls, values):
         for value in values:
-            u = urlsplit(value)
-            if (
-                u.scheme != "http"
-                or u.hostname not in ("127.0.0.1", "localhost")
-                or not u.port
-                or u.username
-                or u.password
-                or u.path
-                or u.query
-                or u.fragment
-                or value != f"http://{u.hostname}:{u.port}"
-            ):
+            if not valid_widget_origin(value):
                 raise ValueError(
-                    "Для локальной фазы нужен origin http://localhost:порт или http://127.0.0.1:порт без пути."
+                    "Укажите точный HTTPS origin без пути; HTTP разрешён только для localhost:порт или 127.0.0.1:порт."
                 )
         return list(dict.fromkeys(values))
 

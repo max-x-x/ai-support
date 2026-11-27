@@ -108,7 +108,7 @@ async def test_site_version_roles_revocation_and_conflicts(browsers):
         )
     ).status_code == 422
     for origin in (
-        "https://public.example",
+        "http://public.example",
         "http://localhost:123/path",
         "http://a@localhost:123",
         "http://localhost:123#fragment",
