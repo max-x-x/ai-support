@@ -91,15 +91,32 @@ h2 {
 video {
   display: block;
   width: 100%;
+  aspect-ratio: 1280 / 900;
   max-height: 680px;
   background: #20252d;
   border: 1px solid #dce0e6;
   border-radius: 12px;
 }
 .caption {
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.6;
   color: #596473;
+}
+.video-take {
+  margin: 24px 0 38px;
+  scroll-margin-top: 18px;
+}
+.video-take .caption {
+  min-height: 2lh;
+  margin: 8px 0 0;
+}
+.video-nav {
+  margin-top: 12px;
+  gap: 8px;
+}
+.video-nav a {
+  padding: 9px 12px;
+  font-size: 14px;
 }
 .files {
   display: grid;

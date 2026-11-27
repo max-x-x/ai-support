@@ -9,6 +9,7 @@
     />
     <title>AI Support — материалы проекта</title>
     <link rel="stylesheet" href="materials.css" />
+    <script src="video-captions.js" defer></script>
   </head>
   <body>
     <header>
@@ -33,31 +34,72 @@
         </nav>
       </section>
       <section aria-labelledby="video-title">
-        <div class="section-top">
-          <h2 id="video-title">Демонстрация на реальном стенде</h2>
-          <a href="demo.mp4" download>Скачать MP4</a>
-        </div>
-        <video
-          controls
-          preload="metadata"
-          poster="poster.png"
-          aria-label="Непрерывная демонстрация AI Support"
-        >
-          <source src="demo.mp4" type="video/mp4" />
-          <track
-            default
-            kind="subtitles"
-            srclang="ru"
-            label="Описание шагов"
-            src="demo.vtt"
-          />
-          Ваш браузер не поддерживает видео.
-          <a href="demo.mp4">Скачать запись</a>.
-        </video>
+        <h2 id="video-title">Демонстрация на реальном стенде</h2>
+        <nav class="video-nav" aria-label="Варианты демонстрации">
+          <a href="#commerce">Товар и документы</a>
+          <a href="#selection">Подбор по требованиям</a>
+          <a href="#support">Ответ и менеджер</a>
+        </nav>
+        <article class="video-take" id="commerce" data-take="commerce">
+          <div class="section-top">
+            <h3>Товар, скидка 5% и PDF</h3>
+            <a href="demo.mp4" download>Скачать MP4</a>
+          </div>
+          <video
+            controls
+            playsinline
+            preload="none"
+            poster="poster.png"
+            aria-label="Товар, скидка 5% и PDF"
+          >
+            <source src="demo.mp4" type="video/mp4" />
+            <a href="demo.mp4">Скачать запись</a>
+          </video>
+          <p class="caption" data-caption>
+            Каталог Softline, расчёт, КП и демосчёт.
+          </p>
+        </article>
+        <article class="video-take" id="selection" data-take="selection">
+          <div class="section-top">
+            <h3>Подбор по требованиям</h3>
+            <a href="demo-selection.mp4" download>Скачать MP4</a>
+          </div>
+          <video
+            controls
+            playsinline
+            preload="none"
+            poster="poster-selection.png"
+            aria-label="Подбор по требованиям"
+          >
+            <source src="demo-selection.mp4" type="video/mp4" />
+            <a href="demo-selection.mp4">Скачать запись</a>
+          </video>
+          <p class="caption" data-caption>
+            Уточнение задачи, выбор лицензии и кабинет команды.
+          </p>
+        </article>
+        <article class="video-take" id="support" data-take="support">
+          <div class="section-top">
+            <h3>База знаний и ответ менеджера</h3>
+            <a href="demo-support.mp4" download>Скачать MP4</a>
+          </div>
+          <video
+            controls
+            playsinline
+            preload="none"
+            poster="poster-support.png"
+            aria-label="База знаний и ответ менеджера"
+          >
+            <source src="demo-support.mp4" type="video/mp4" />
+            <a href="demo-support.mp4">Скачать запись</a>
+          </video>
+          <p class="caption" data-caption>
+            Ответ по источнику, передача менеджеру и история диалога.
+          </p>
+        </article>
         <p class="caption">
-          Один непрерывный фрагмент, без склеек и подмен. Настоящая модель через
-          Polza, реальный HTTPS-сервер. Демореквизиты вымышлены. Субтитры
-          объясняют действия; озвучки нет.
+          Каждый ролик записан одним фрагментом. Ускорено только ожидание ответа
+          модели. Демореквизиты вымышлены.
         </p>
       </section>
       <section aria-labelledby="files-title">
@@ -67,9 +109,8 @@
             ><span>XLSX</span>
             <h3>Экономика решения</h3>
             <p>
-              Шаблон организаторов, фактические списания демонстрационного
-              диалога и аренда сервера 10 000 ₽/месяц. Допущения отделены от
-              замеров.
+              Шаблон организаторов, замер демонстрационного диалога от 27 ноября
+              и аренда сервера 10 000 ₽/месяц.
             </p></a
           >
           <a href="solution.md" download
@@ -141,7 +182,7 @@
         </div>
       </section>
       <footer>
-        <span>Материалы от 27 ноября 2026 года</span
+        <span>Материалы от 28 ноября 2026 года</span
         ><a href="https://github.com/max-x-x/ai-support"
           >Репозиторий проекта ↗</a
         ><a href="checksums.txt">Контрольные суммы файлов</a>
