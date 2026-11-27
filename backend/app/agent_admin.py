@@ -11,6 +11,7 @@ import psycopg
 from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 
+from .agent_budget import accounting
 from .agent_state import handoff
 from .db import many, one
 
@@ -70,11 +71,16 @@ async def main():
         control = await one(conn, "SELECT enabled,mode,revision FROM agent_control WHERE id=true")
         permits = await many(
             conn,
-            """SELECT p.id,p.mode,p.closed,p.cap_rub,p.max_requests,p.expires_at,
+            """SELECT p.id,p.mode,p.kind,p.closed,p.cap_rub,p.max_requests,p.expires_at,
             count(r.id) AS requests,coalesce(sum(r.cost_rub),0) AS confirmed_cost_rub,
             coalesce(sum(CASE WHEN r.cost_rub IS NULL THEN r.reserve_rub ELSE 0 END),0) AS reserved_unknown_rub
             FROM agent_permits p LEFT JOIN provider_requests r ON r.permit_id=p.id GROUP BY p.id ORDER BY p.created_at DESC LIMIT 10""",
         )
+        for permit in permits:
+            if permit["kind"] == "daily":
+                daily = await accounting(conn, permit)
+                permit.update(daily)
+                permit["reserved_unknown_rub"] = daily["unknown_or_active_reserve_rub"]
         print(
             json.dumps(
                 {"control": control, "permits": permits}, default=str, ensure_ascii=False, indent=2

@@ -102,6 +102,37 @@ async def test_exact_quote_idempotency_and_no_discount_accumulation(browsers, en
         await publish(t["id"], '{"kind":"clarify","text":"Повтор"}')
 
 
+@pytest.mark.parametrize("identity", ["101", "PRO-5"])
+async def test_exact_identity_reports_conflicting_filters_without_false_absence(
+    browsers, enabled, stage, identity
+):
+    _, _, turn = await running(browsers, catalog=stage)
+    result = await tool(
+        turn,
+        "support_catalog_search",
+        {"query": identity, "license_kind": "unknown", "product_type": "hardware"},
+    )
+    assert result["total"] == 1 and result["offers"][0]["offer_id"] == "101"
+    assert result["offers"][0]["license_kind"] == "new"
+    assert {c["field"] for c in result["filter_conflicts"]} == {"license_kind", "product_type"}
+    assert "ref" not in result  # no misleading empty-query evidence
+    assert result["offers"][0]["ref"].startswith("catalog:")
+
+
+async def test_non_identifier_search_still_applies_license_filters(browsers, enabled, stage):
+    _, _, turn = await running(browsers, catalog=stage)
+    result = await tool(
+        turn, "support_catalog_search", {"query": "Acme", "license_kind": "renewal"}
+    )
+    assert [o["offer_id"] for o in result["offers"]] == ["102"]
+    assert result["filter_conflicts"] == []
+    absent = await tool(
+        turn, "support_catalog_search", {"query": "404-not-an-offer", "license_kind": "unknown"}
+    )
+    assert absent["total"] == 0 and absent["offers"] == []
+    assert absent["ref"].startswith("catalog_query:")
+
+
 async def test_text_only_adapter_delivers_committed_quote(browsers, enabled, stage, monkeypatch):
     _c, cid, turn = await running(browsers, catalog=stage)
     await drain()

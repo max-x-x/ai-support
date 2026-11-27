@@ -129,7 +129,7 @@ export function AgentPanel({ session }: { session: StaffSession }) {
                     ? "Проверочный сценарий · не модель"
                     : "Готов к диалогу"
                   : data.control.enabled
-                    ? "Пауза · нет доступного бюджета"
+                    ? "Пауза · ИИ недоступен"
                     : "Выключен"}
               </span>
               <h3>{data.model}</h3>
@@ -181,7 +181,12 @@ export function AgentPanel({ session }: { session: StaffSession }) {
                     max="10000"
                     step="0.01"
                     required
-                    value={budget ?? data.permit?.cap_rub ?? "150"}
+                    value={
+                      budget ??
+                      (data.permit
+                        ? String(Number(data.permit.cap_rub))
+                        : "150")
+                    }
                     onChange={(event) => {
                       if (budget === null)
                         setBudgetRevision(data.control.revision);

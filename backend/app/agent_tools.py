@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .agent_state import MAX_MODEL_REQUESTS, current_turn, handoff, save_evidence
 from .content import canonical, sha
-from .db import one, pool
+from .db import many, one, pool
 from .search import CATALOG_SUMMARY, head, search_catalog, search_knowledge
 
 POLICY = "store-discount-5-v1"
@@ -24,8 +24,13 @@ class Input(BaseModel):
 
 class CatalogInput(Input):
     query: str = Field(min_length=1, max_length=160)
-    license_kind: Literal["new", "renewal", "upgrade", "unknown"] | None = None
-    product_type: Literal["software", "hardware"] | None = None
+    license_kind: Literal["new", "renewal", "upgrade", "unknown"] | None = Field(
+        default=None,
+        description="Только явно запрошенный тип лицензии. Если клиент не указал тип, оставь null. unknown означает товары с неклассифицированной лицензией, а не отсутствие требования.",
+    )
+    product_type: Literal["software", "hardware"] | None = Field(
+        default=None, description="Только явно запрошенный тип продукта; иначе null."
+    )
 
 
 class ProductInput(Input):
@@ -269,11 +274,49 @@ async def execute(conn, turn, conversation, name, data):
             product_type=data.product_type,
             limit=5,
         )
+        # An explicit identity is stronger than optional model-inferred filters.
+        # Report conflicts instead of asserting that an existing offer is absent.
+        conflicts = []
+        if found["version"]:
+            identity = canonical(data.query)
+            exact = await many(
+                conn,
+                "SELECT "
+                + CATALOG_SUMMARY
+                + """,count(*) OVER() AS exact_total FROM catalog_offers o
+                WHERE o.import_id=%s AND (o.offer_id=%s OR o.vendor_code_normalized=%s)
+                ORDER BY (o.offer_id=%s) DESC,o.offer_id LIMIT 5""",
+                (found["version"]["id"], identity, identity, identity),
+            )
+            if exact:
+                total = exact[0]["exact_total"]
+                if exact[0]["offer_id"] == identity:
+                    exact, total = exact[:1], 1
+                found.update(items=exact, total=total)
+                conflicts = [
+                    {
+                        "offer_id": row["offer_id"],
+                        "field": field,
+                        "requested": value,
+                        "actual": row[field],
+                    }
+                    for row in exact
+                    for field, value in (
+                        ("license_kind", data.license_kind),
+                        ("product_type", data.product_type),
+                    )
+                    if value is not None and row[field] != value
+                ]
         result = {
             "total": found["total"],
             "offers": [await catalog_evidence(conn, turn, row) for row in found["items"]],
             "notice": "Только снимок каталога; редакции и лицензии не взаимозаменяемы. Пустая выдача не разрешает подменять продукт.",
+            "filter_conflicts": conflicts,
         }
+        if conflicts:
+            result["notice"] = (
+                "Найдено точное совпадение ID/артикула, но дополнительные фильтры с ним расходятся. Не объявляй товар отсутствующим. Покажи фактические параметры; уточни только явно заявленные клиентом противоречащие требования. Не подменяй редакцию или лицензию."
+            )
         if found["total"] == 0 and found["version"]:
             fingerprint = sha(json.dumps(data.model_dump(), sort_keys=True, ensure_ascii=False))
             version = found["version"]["id"]
