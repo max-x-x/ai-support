@@ -1,11 +1,14 @@
 import hmac
 import os
+from decimal import Decimal
 from typing import Any, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Request
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
+from .agent_budget import RESERVE, accounting, active_permit
 from .agent_state import available, handoff
 from .agent_tools import invoke_tool
 from .db import many, one, pool
@@ -56,13 +59,12 @@ async def status(request: Request):
     await staff(request)
     async with pool.connection() as conn:
         control = await one(conn, "SELECT * FROM agent_control WHERE id=true")
-        permit = await one(
-            conn,
-            """SELECT p.id,p.mode,p.cap_rub::text,p.max_requests,p.expires_at,p.closed,
-            count(r.id) AS requests,coalesce(sum(r.cost_rub),0)::text AS confirmed_cost_rub,
-            coalesce(sum(CASE WHEN r.cost_rub IS NULL THEN r.reserve_rub ELSE 0 END),0)::text AS unknown_or_active_reserve_rub
-            FROM agent_permits p LEFT JOIN provider_requests r ON r.permit_id=p.id GROUP BY p.id ORDER BY p.created_at DESC LIMIT 1""",
-        )
+        permit = await one(conn, "SELECT * FROM agent_permits ORDER BY created_at DESC LIMIT 1")
+        if permit:
+            permit.update(await accounting(conn, permit))
+            for key, value in permit.items():
+                if isinstance(value, Decimal):
+                    permit[key] = str(value)
         turns = await many(
             conn,
             """SELECT id,conversation_id,input_seq,status,tool_count,request_count,error_code,started_at,finished_at
@@ -76,6 +78,8 @@ async def status(request: Request):
             "model": "openai/gpt-6-luna-pro",
             "provider": "Polza → OpenAI",
             "discount_percent": 5,
+            "reservation_rub": str(RESERVE),
+            "budget_timezone": "Europe/Moscow",
         }
 
 
@@ -94,16 +98,12 @@ async def control(data: ControlInput, request: Request):
         if row["revision"] != data.expected_revision:
             error(409, "state_changed", "Настройки изменились. Обновите страницу.")
         if data.enabled:
-            permit = await one(
-                conn,
-                "SELECT id FROM agent_permits WHERE NOT closed AND expires_at>now() AND mode=%s",
-                (row["mode"],),
-            )
+            permit = await active_permit(conn, row["mode"])
             if not permit:
                 error(
                     409,
                     "permit_required",
-                    "Лимит проверки закрыт. Подготовьте новое локальное разрешение расходов.",
+                    "Разрешение расходов закрыто. Задайте суточный бюджет в этом разделе.",
                 )
         await conn.execute(
             "UPDATE agent_control SET enabled=%s,revision=revision+1,changed_at=now() WHERE id=true",
@@ -117,6 +117,55 @@ async def control(data: ControlInput, request: Request):
         await conn.execute(
             "INSERT INTO audit_events(actor_id,action) VALUES(%s,%s)",
             (actor["id"], "agent.enabled" if data.enabled else "agent.disabled"),
+        )
+    return {"ok": True}
+
+
+class BudgetInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cap_rub: Decimal = Field(gt=0, le=10000, max_digits=7, decimal_places=2)
+    expected_revision: int = Field(ge=0)
+
+
+@router.post("/api/staff/agent/budget")
+async def budget(data: BudgetInput, request: Request):
+    actor = await staff(request, True)
+    if actor["role"] != "admin":
+        error(403, "role", "Изменение бюджета доступно администратору.")
+    async with pool.connection() as conn:
+        control = await one(conn, "SELECT * FROM agent_control WHERE id=true FOR UPDATE")
+        if control["revision"] != data.expected_revision:
+            error(409, "state_changed", "Настройки изменились. Обновите страницу.")
+        if control["mode"] != "polza":
+            error(409, "mode", "Сначала завершите проверочный режим через операторскую команду.")
+        permit = await one(conn, "SELECT * FROM agent_permits WHERE NOT closed FOR UPDATE")
+        old_cap = str(permit["cap_rub"]) if permit else None
+        if permit and permit["kind"] == "daily":
+            await conn.execute(
+                "UPDATE agent_permits SET cap_rub=%s WHERE id=%s", (data.cap_rub, permit["id"])
+            )
+        else:
+            await conn.execute("UPDATE agent_permits SET closed=true WHERE NOT closed")
+            await conn.execute(
+                """INSERT INTO agent_permits(id,mode,kind,cap_rub,max_requests,expires_at)
+                VALUES(%s,'polza','daily',%s,100,now())""",
+                (uuid4(), data.cap_rub),
+            )
+        await conn.execute(
+            "UPDATE agent_control SET revision=revision+1,changed_at=now() WHERE id=true"
+        )
+        await conn.execute(
+            "INSERT INTO audit_events(actor_id,action,metadata) VALUES(%s,'agent.budget',%s)",
+            (
+                actor["id"],
+                Jsonb(
+                    {
+                        "previous_cap_rub": old_cap,
+                        "cap_rub": str(data.cap_rub),
+                        "timezone": "Europe/Moscow",
+                    }
+                ),
+            ),
         )
     return {"ok": True}
 

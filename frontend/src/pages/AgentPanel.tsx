@@ -10,8 +10,10 @@ type State = {
   available: boolean;
   model: string;
   provider: string;
+  reservation_rub: string;
   permit: {
     id: string;
+    kind: "temporary" | "daily";
     closed: boolean;
     expires_at: string;
     cap_rub: string;
@@ -19,6 +21,8 @@ type State = {
     max_requests: number;
     confirmed_cost_rub: string;
     unknown_or_active_reserve_rub: string;
+    remaining_rub: string;
+    resets_at: string;
   } | null;
   turns: {
     id: string;
@@ -39,6 +43,9 @@ const states: Record<string, string> = {
 export function AgentPanel({ session }: { session: StaffSession }) {
   const [data, setData] = useState<State | null>(null),
     [error, setError] = useState(""),
+    [budget, setBudget] = useState<string | null>(null),
+    [budgetRevision, setBudgetRevision] = useState<number | null>(null),
+    [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
   async function refresh() {
     try {
@@ -72,6 +79,33 @@ export function AgentPanel({ session }: { session: StaffSession }) {
       setBusy(false);
     }
   }
+  async function saveBudget() {
+    if (!data) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api(
+        "/staff/agent/budget",
+        {
+          cap_rub: budget ?? data.permit?.cap_rub ?? "150",
+          expected_revision: budgetRevision ?? data.control.revision,
+        },
+        session.csrf,
+      );
+      setBudget(null);
+      setBudgetRevision(null);
+      setNotice("Суточный лимит сохранён. Учтённые расходы не сброшены.");
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+      setBudget(null);
+      setBudgetRevision(null);
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <section className="data-workspace agent-panel">
       <div className="data-intro">
@@ -94,7 +128,9 @@ export function AgentPanel({ session }: { session: StaffSession }) {
                   ? data.control.mode === "fixture"
                     ? "Проверочный сценарий · не модель"
                     : "Готов к диалогу"
-                  : "Выключен"}
+                  : data.control.enabled
+                    ? "Пауза · нет доступного бюджета"
+                    : "Выключен"}
               </span>
               <h3>{data.model}</h3>
               <p>{data.provider}</p>
@@ -111,7 +147,9 @@ export function AgentPanel({ session }: { session: StaffSession }) {
                   (!data.control.enabled &&
                     (!data.permit ||
                       data.permit.closed ||
-                      new Date(data.permit.expires_at).getTime() < Date.now()))
+                      (data.permit.kind !== "daily" &&
+                        new Date(data.permit.expires_at).getTime() <
+                          Date.now())))
                 }
                 onClick={() => void toggle()}
               >
@@ -121,7 +159,42 @@ export function AgentPanel({ session }: { session: StaffSession }) {
             )}
           </div>
           <div className="agent-budget">
-            <h3>Расходы текущей проверки</h3>
+            <h3>
+              {data.permit?.kind === "daily"
+                ? "Суточный бюджет · Москва"
+                : "Расходы текущей проверки"}
+            </h3>
+            {session.user.role === "admin" && data.control.mode === "polza" && (
+              <form
+                className="agent-budget-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveBudget();
+                }}
+              >
+                <label htmlFor="daily-budget">
+                  Лимит на сутки, ₽
+                  <input
+                    id="daily-budget"
+                    type="number"
+                    min="0.01"
+                    max="10000"
+                    step="0.01"
+                    required
+                    value={budget ?? data.permit?.cap_rub ?? "150"}
+                    onChange={(event) => {
+                      if (budget === null)
+                        setBudgetRevision(data.control.revision);
+                      setBudget(event.target.value);
+                    }}
+                  />
+                </label>
+                <button className="button primary" disabled={busy}>
+                  Сохранить суточный лимит
+                </button>
+              </form>
+            )}
+            {notice && <p role="status">{notice}</p>}
             {data.permit ? (
               <>
                 <dl>
@@ -140,17 +213,36 @@ export function AgentPanel({ session }: { session: StaffSession }) {
                     </dd>
                   </div>
                   <div>
-                    <dt>Запросы</dt>
+                    <dt>
+                      {data.permit.kind === "daily"
+                        ? "Доступный остаток"
+                        : "Запросы"}
+                    </dt>
                     <dd>
-                      {data.permit.requests} / {data.permit.max_requests}
+                      {data.permit.kind === "daily"
+                        ? money(data.permit.remaining_rub, "RUB")
+                        : `${data.permit.requests} / ${data.permit.max_requests}`}
                     </dd>
                   </div>
                 </dl>
                 <p>
                   {data.permit.closed
                     ? "Разрешение закрыто. Повторное включение не сбрасывает расходы."
-                    : `Разрешение действует до ${new Date(data.permit.expires_at).toLocaleString("ru-RU")}.`}
+                    : data.permit.kind === "daily"
+                      ? `Постоянный режим. Новые сутки: ${new Date(data.permit.resets_at).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })} МСК. Запросов с учётом незавершённых: ${data.permit.requests}.`
+                      : `Разрешение действует до ${new Date(data.permit.expires_at).toLocaleString("ru-RU")}.`}
                 </p>
+                {data.permit.kind === "daily" && (
+                  <p>
+                    Перед каждым запросом резервируется{" "}
+                    {money(data.reservation_rub, "RUB")}; затем учитывается
+                    стоимость провайдера. Если остатка не хватает на резерв, ИИ
+                    ждёт новых суток или изменения лимита. Неопределённые
+                    списания сохраняют резерв между сутками. Выключенный вручную
+                    ИИ сам не включается. Переданные менеджеру диалоги остаются
+                    у команды.
+                  </p>
+                )}
               </>
             ) : (
               <p>

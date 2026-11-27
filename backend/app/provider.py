@@ -17,13 +17,13 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from psycopg.types.json import Jsonb
 
 from .agent_api import internal_auth
+from .agent_budget import RESERVE, accounting, active_permit
 from .agent_state import MAX_MODEL_REQUESTS, current_turn
 from .agent_tools import INPUTS
 from .db import one, pool
 
 MODEL = "openai/gpt-6-luna-pro"
 MAX_BODY = 65536
-RESERVE = Decimal("7.00000000")
 MAX_CALLS_PER_TURN = MAX_MODEL_REQUESTS
 
 
@@ -111,23 +111,12 @@ async def reserve(envelope, size):
         control = await one(conn, "SELECT enabled,mode FROM agent_control WHERE id=true")
         if not control["enabled"] or turn["request_count"] >= MAX_CALLS_PER_TURN:
             raise ValueError("agent_or_turn_limit")
-        permit = await one(
-            conn,
-            "SELECT * FROM agent_permits WHERE NOT closed AND expires_at>now() AND mode=%s FOR UPDATE",
-            (control["mode"],),
-        )
+        permit = await active_permit(conn, control["mode"], lock=True)
         if not permit:
             raise ValueError("permit_closed")
-        spent = await one(
-            conn,
-            "SELECT count(*) AS requests,coalesce(sum(coalesce(cost_rub,reserve_rub)),0) AS accounted FROM provider_requests WHERE permit_id=%s",
-            (permit["id"],),
-        )
+        spent = await accounting(conn, permit)
         reservation = RESERVE if control["mode"] == "polza" else Decimal(0)
-        if (
-            spent["requests"] >= permit["max_requests"]
-            or spent["accounted"] + reservation > permit["cap_rub"]
-        ):
+        if not spent["can_request"]:
             raise ValueError("budget_exhausted")
         rid = uuid4()
         await conn.execute(
@@ -155,12 +144,13 @@ async def settle(request_id, status, usage=None, provider_request_id=None, mode=
             (status, cost, Jsonb(usage), provider_request_id, request_id),
         )
         if cost is not None and cost > RESERVE:
+            # Same control -> permit order as the admin budget transaction.
+            await conn.execute(
+                "UPDATE agent_control SET enabled=false,revision=revision+1 WHERE id=true"
+            )
             await conn.execute(
                 "UPDATE agent_permits SET closed=true WHERE id=(SELECT permit_id FROM provider_requests WHERE id=%s)",
                 (request_id,),
-            )
-            await conn.execute(
-                "UPDATE agent_control SET enabled=false,revision=revision+1 WHERE id=true"
             )
 
 

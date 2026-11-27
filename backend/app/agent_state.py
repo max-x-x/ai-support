@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from psycopg.types.json import Jsonb
 
+from .agent_budget import accounting, active_permit
 from .db import one
 
 MAX_MODEL_REQUESTS = 5
@@ -23,17 +24,13 @@ FAILURE_MESSAGES = {
 async def available(conn, *, check_budget=True):
     if os.environ.get("AGENT_ENABLED", "false") != "true":
         return False
-    row = await one(
-        conn,
-        """SELECT c.enabled AND EXISTS(SELECT 1 FROM agent_permits p
-        WHERE NOT p.closed AND p.expires_at>now() AND p.mode=c.mode
-        AND (NOT %s OR ((SELECT count(*) FROM provider_requests r WHERE r.permit_id=p.id)<p.max_requests
-        AND (SELECT coalesce(sum(coalesce(r.cost_rub,r.reserve_rub)),0) FROM provider_requests r WHERE r.permit_id=p.id)
-            + CASE WHEN p.mode='polza' THEN 7 ELSE 0 END <=p.cap_rub))) AS available
-        FROM agent_control c WHERE id=true""",
-        (check_budget,),
-    )
-    return bool(row and row["available"])
+    control = await one(conn, "SELECT enabled,mode FROM agent_control WHERE id=true")
+    if not control or not control["enabled"]:
+        return False
+    permit = await active_permit(conn, control["mode"])
+    if not permit:
+        return False
+    return not check_budget or (await accounting(conn, permit))["can_request"]
 
 
 def discount_intent(text):

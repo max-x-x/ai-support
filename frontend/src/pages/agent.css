@@ -168,6 +168,25 @@
   font-size: 17px;
   font-weight: 500;
 }
+.agent-budget-form {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 22px;
+}
+.agent-budget-form label {
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+}
+.agent-budget-form input {
+  border: 1px solid #9ca8b8;
+  border-radius: 6px;
+  padding: 10px;
+  width: 190px;
+  font: inherit;
+}
 .agent-budget dl {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

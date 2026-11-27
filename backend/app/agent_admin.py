@@ -1,4 +1,4 @@
-"""Local operator CLI. Runtime HTTP cannot create/reset spending permits."""
+"""Operator CLI for bounded tests/emergency stop; daily policy lives in the admin UI."""
 
 import argparse
 import asyncio

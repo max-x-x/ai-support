@@ -52,7 +52,7 @@ def migrate():
         conn.execute(
             "REVOKE UPDATE,DELETE ON agent_evidence,agent_tool_calls,sales_quotes FROM support_app"
         )
-        conn.execute("REVOKE INSERT,DELETE ON agent_permits FROM support_app")
+        conn.execute("REVOKE DELETE ON agent_permits FROM support_app")
         conn.execute("REVOKE UPDATE,DELETE ON agent_profiles,widget_site_versions FROM support_app")
         conn.execute(
             "REVOKE UPDATE,DELETE ON sales_documents,document_confirmations,knowledge_reviews FROM support_app"
