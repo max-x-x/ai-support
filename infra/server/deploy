@@ -32,7 +32,7 @@ fi
 compose=(docker compose --project-name ai-support-server --env-file "$base/shared/server.env" --env-file "$release/release.env" -f "$release/compose.server.yaml")
 "${compose[@]}" config --quiet
 # Fetch only the explicitly pinned third-party images.
-"${compose[@]}" pull db gateway agent-init
+"${compose[@]}" pull --policy always db gateway agent-init
 "${compose[@]}" run --rm --no-deps --entrypoint nginx web -t
 previous=
 if [[ -L $base/current ]]; then previous=$(readlink -f "$base/current"); fi
