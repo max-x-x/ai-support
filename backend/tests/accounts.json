@@ -1,0 +1,5 @@
+[
+  {"email":"admin@test.invalid","display_name":"Test Admin","role":"admin","password":"synthetic-test-password"},
+  {"email":"one@test.invalid","display_name":"Test One","role":"manager","password":"synthetic-test-password"},
+  {"email":"two@test.invalid","display_name":"Test Two","role":"manager","password":"synthetic-test-password"}
+]

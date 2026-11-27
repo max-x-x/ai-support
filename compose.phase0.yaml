@@ -1,0 +1,78 @@
+name: ai-support-phase0
+
+x-image: &image ghcr.io/openclaw/openclaw:2026.11.10@sha256:230afbdd8344310cac1e2d8e5dfad67315e82f3757692014310e77653639acb0
+x-common: &common
+  image: *image
+  pull_policy: never
+  networks: [probe]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  read_only: true
+  tmpfs: ["/tmp:rw,nosuid,nodev,size=128m"]
+  logging:
+    driver: json-file
+    options: {max-size: 5m, max-file: "2"}
+
+services:
+  init-state:
+    <<: *common
+    user: "0:0"
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    entrypoint: [node, -e]
+    command: ["const fs=require('node:fs'); for(const p of ['/state','/state/workspace','/state/config']){fs.mkdirSync(p,{recursive:true});fs.chownSync(p,1000,1000);fs.chmodSync(p,0o700);} const p='/state/config/openclaw.json';fs.copyFileSync('/bootstrap/openclaw.json',p);fs.chownSync(p,1000,1000);fs.chmodSync(p,0o600);"]
+    volumes:
+      - state:/state
+      - ./infra/openclaw/phase0.json:/bootstrap/openclaw.json:ro
+    mem_limit: 128m
+
+  mock-provider:
+    <<: *common
+    user: "1000:1000"
+    entrypoint: [node, /probe/mock-provider.mjs]
+    environment:
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?Run scripts/prepare_phase0.py first}
+    volumes: [./tests/phase0:/probe:ro]
+    mem_limit: 256m
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  gateway:
+    <<: *common
+    user: "1000:1000"
+    # No host ports, provider secrets, host home directory or Docker socket.
+    entrypoint: [node, /app/openclaw.mjs]
+    command: [gateway, --bind, loopback, --port, "18789"]
+    environment:
+      HOME: /home/node
+      OPENCLAW_STATE_DIR: /home/node/.openclaw
+      OPENCLAW_CONFIG_PATH: /home/node/.openclaw/config/openclaw.json
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?Run scripts/prepare_phase0.py first}
+      OPENCLAW_DISABLE_BONJOUR: "1"
+      OPENCLAW_SKIP_CHANNELS: "1"
+      OPENCLAW_EXEC_SHELL_SNAPSHOT: "0"
+      OPENCLAW_NO_RESPAWN: "1"
+    volumes:
+      - state:/home/node/.openclaw
+      - ./infra/openclaw/probe-plugin:/probe-plugin:ro
+      - ./tests/phase0:/probe:ro
+    depends_on:
+      init-state: {condition: service_completed_successfully}
+      mock-provider: {condition: service_healthy}
+    mem_limit: 4g
+    cpus: 2
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:18789/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+    stop_grace_period: 20s
+
+networks:
+  probe:
+    internal: true
+volumes:
+  state:

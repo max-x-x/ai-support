@@ -1,0 +1,101 @@
+{
+  "gateway": {
+    "mode": "local",
+    "auth": {
+      "mode": "token",
+      "token": "${OPENCLAW_GATEWAY_TOKEN}"
+    },
+    "controlUi": {
+      "enabled": false
+    }
+  },
+  "browser": {
+    "enabled": false
+  },
+  "agents": {
+    "entries": {
+      "store-probe": {
+        "name": "Store Phase 0 \u2014 offline protocol probe",
+        "workspace": "/home/node/.openclaw/workspace",
+        "model": "phase0/probe",
+        "tools": {
+          "allow": [
+            "phase0_context_probe"
+          ],
+          "codeMode": {
+            "enabled": false
+          }
+        }
+      }
+    },
+    "defaults": {
+      "skipBootstrap": true,
+      "timeoutSeconds": 60,
+      "model": "phase0/probe",
+      "utilityModel": ""
+    },
+    "ownership": "explicit"
+  },
+  "models": {
+    "mode": "replace",
+    "providers": {
+      "phase0": {
+        "baseUrl": "http://mock-provider:8080/v1",
+        "api": "openai-completions",
+        "apiKey": "offline-fixture-not-a-secret",
+        "models": [
+          {
+            "id": "probe",
+            "name": "Deterministic offline fixture; NOT an LLM",
+            "reasoning": false,
+            "input": [
+              "text"
+            ],
+            "contextWindow": 64000,
+            "maxTokens": 1024,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            }
+          }
+        ]
+      }
+    }
+  },
+  "plugins": {
+    "allow": [
+      "phase0-probe"
+    ],
+    "load": {
+      "paths": [
+        "/probe-plugin"
+      ]
+    },
+    "entries": {
+      "phase0-probe": {
+        "enabled": true
+      }
+    },
+    "slots": {
+      "memory": "none"
+    }
+  },
+  "meta": {
+    "migrations": {
+      "skillWorkshopPlugin": true,
+      "utilityModelSeparation": true
+    }
+  },
+  "cron": {
+    "enabled": false
+  },
+  "tools": {
+    "toolSearch": false,
+    "codeMode": false,
+    "allow": [
+      "phase0_context_probe"
+    ]
+  }
+}

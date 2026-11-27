@@ -1,0 +1,7 @@
+{
+  "id": "store-support",
+  "name": "Softline Store tools",
+  "description": "Bounded, server-authorized catalog, knowledge, estimate and handoff tools.",
+  "configSchema": {"type":"object","properties":{},"additionalProperties":false},
+  "contracts": {"tools":["support_catalog_search","support_product","support_knowledge_search","support_remember","support_quote","support_handoff"]}
+}

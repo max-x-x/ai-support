@@ -1,0 +1,155 @@
+.updates-panel {
+  margin: 22px 0 30px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+.updates-panel h3,
+.updates-panel h4 {
+  margin: 0 0 12px;
+}
+.updates-panel .metrics-columns {
+  margin: 18px 0;
+}
+.operations-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  margin-top: 16px;
+}
+.update-warning {
+  color: #78430d;
+  background: #fff3dd;
+  padding: 10px 14px;
+  border-radius: 8px;
+}
+.operation-history {
+  display: grid;
+  gap: 1px;
+  margin: 12px 0;
+}
+.operation-history > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.65;
+}
+.operation-history code,
+.trace-panel code {
+  overflow-wrap: anywhere;
+}
+.operation-history strong {
+  font-weight: 600;
+}
+.workspace-section > .settings-card {
+  margin-top: 22px;
+}
+.metric-subgroup {
+  display: contents;
+}
+.model-measurement {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 0 12px;
+}
+.model-measurement p,
+.trace-panel p {
+  font-size: 12px;
+  line-height: 1.7;
+}
+.trace-panel {
+  margin-top: 20px;
+  padding: 18px;
+  background: #f7f8fa;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.trace-panel details {
+  padding: 10px 0;
+}
+summary {
+  cursor: pointer;
+  min-height: 40px;
+  padding: 9px 0;
+  font-size: 13px;
+}
+.economic-inputs {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.economic-inputs label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.economic-inputs input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid #adb8c8;
+  border-radius: 8px;
+  padding: 10px;
+  background: white;
+  color: #252b34;
+  font: inherit;
+}
+.economic-inputs button {
+  grid-column: 1/-1;
+}
+.outcome-controls {
+  padding: 8px 18px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  background: #fff;
+  flex-shrink: 0;
+}
+.outcome-controls > div {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.outcome-controls button {
+  min-height: 40px;
+  padding: 6px 0;
+  font-size: 11px;
+}
+.outcome-controls small {
+  display: block;
+  color: #526072;
+}
+@media (max-width: 650px) {
+  .updates-panel {
+    padding: 16px;
+  }
+  .updates-panel > .card-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .economic-inputs {
+    grid-template-columns: 1fr;
+  }
+  .operations-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .operation-history > div {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .outcome-controls {
+    padding: 6px 14px;
+  }
+}

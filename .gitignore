@@ -1,0 +1,27 @@
+# Local credentials, runtime state and provided source materials.
+.env
+.env.*
+!.env.example
+.runtime/
+# Source materials, holdout and generated deliverables are not application code.
+/data/
+/outputs/
+artifacts/
+# Local collaboration context and material audits stay on the workstation.
+/AGENTS.md
+/docs/*.json
+/docs/data-audit.md
+*.pem
+*.key
+# Internal planning context about the previous project is not product source.
+docs/reference-bot-context.md
+docs/reference-bot-chats.json
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+.pytest_cache/
+.ruff_cache/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store

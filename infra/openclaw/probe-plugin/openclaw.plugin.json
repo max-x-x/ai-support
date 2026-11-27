@@ -1,0 +1,15 @@
+{
+  "id": "phase0-probe",
+  "name": "Local Phase 0 context probe",
+  "description": "Read-only integration probe. No business tools or external access.",
+  "configSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "contracts": {
+    "tools": [
+      "phase0_context_probe"
+    ]
+  }
+}

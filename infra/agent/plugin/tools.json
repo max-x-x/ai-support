@@ -1,0 +1,232 @@
+[
+  {
+    "name": "support_catalog_search",
+    "label": "support_catalog_search",
+    "description": "Найти реальные предложения по короткому названию/артикулу. Возвращает до 5 точных вариантов и ref. Редакции не подменяются.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "maxLength": 160,
+          "minLength": 1,
+          "type": "string"
+        },
+        "license_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "new",
+                "renewal",
+                "upgrade",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "product_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "software",
+                "hardware"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "support_product",
+    "label": "support_product",
+    "description": "Получить параметры конкретного offer ID из текущего каталога и ref. Неизвестные значения не выдумывать.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "offer_id": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "offer_id"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "support_knowledge_search",
+    "label": "support_knowledge_search",
+    "description": "Найти инструкции указанного продукта: store по умолчанию, lk только для ЛК, id только для Softline ID. Не проверяет реальный заказ.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "maxLength": 160,
+          "minLength": 1,
+          "type": "string"
+        },
+        "product": {
+          "default": "store",
+          "enum": [
+            "store",
+            "lk",
+            "id"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "support_remember",
+    "label": "support_remember",
+    "description": "Сохранить буквальные требования клиента с точной цитатой и seq. value должен присутствовать в evidence_text, а цитата — в сообщении клиента.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "requirements": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "enum": [
+                  "product",
+                  "purpose",
+                  "users",
+                  "devices",
+                  "term",
+                  "edition",
+                  "platform",
+                  "license_type",
+                  "organization"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "maxLength": 160,
+                "minLength": 1,
+                "type": "string"
+              },
+              "evidence_seq": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "evidence_text": {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "value",
+              "evidence_seq",
+              "evidence_text"
+            ],
+            "type": "object"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "requirements"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "support_quote",
+    "label": "support_quote",
+    "description": "Предварительный расчёт только просмотренных в этом ходе offer ID. quantity — число лицензий/пакетов, НЕ пользователей в пакете. Для quantity>1 нужен seq явного подтверждения количества лицензий. discount=true даёт ровно 5%, только если клиент запросил скидку; сервер считает Decimal. Возвращает quote_id; не переписывай цены/итог текстом.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "lines": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "offer_id": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              "quantity": {
+                "default": 1,
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "quantity_evidence_seq": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              }
+            },
+            "required": [
+              "offer_id"
+            ],
+            "type": "object"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "type": "array"
+        },
+        "discount": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "lines"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "support_handoff",
+    "label": "support_handoff",
+    "description": "Немедленно передать разговор менеджеру с краткой причиной. После успеха сервер сам уведомляет клиента, дальнейший ответ ИИ не публикуется.",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "maxLength": 400,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "type": "object"
+    }
+  }
+]
