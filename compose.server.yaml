@@ -1,0 +1,241 @@
+name: ai-support-server
+
+x-runtime: &runtime
+  image: ${BACKEND_IMAGE:?Set immutable backend image}
+  pull_policy: never
+  volumes:
+    ["${SHARED_ROOT:?Set shared root}/imports:/imports:ro", updates:/updates:ro]
+  environment: &app-env
+    DATABASE_URL: postgresql://support_app:${APP_DB_PASSWORD:?Run prepare_app.py}@db:5432/support
+    APP_CSRF_SECRET: ${APP_CSRF_SECRET:?Run prepare_app.py}
+    APP_PUBLIC_BASE_URL: https://support.itc-hub.ru
+    COOKIE_SECURE: "true"
+    AGENT_ENABLED: "true"
+    SUPPORT_INTERNAL_TOKEN: ${SUPPORT_INTERNAL_TOKEN:?Run prepare_agent.py}
+    APP_ORIGINS: https://support.itc-hub.ru
+  networks: [backend]
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  group_add: ["20001"]
+  security_opt: [no-new-privileges:true]
+  restart: unless-stopped
+  mem_limit: 512m
+  pids_limit: 128
+  logging: &logging
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  db:
+    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    environment:
+      POSTGRES_DB: support
+      POSTGRES_USER: support_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run prepare_app.py}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes: [database:/var/lib/postgresql]
+    networks: [backend]
+    restart: unless-stopped
+    mem_limit: 1g
+    logging: *logging
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U support_owner -d support"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    security_opt: [no-new-privileges:true]
+    cap_drop: [NET_RAW, NET_ADMIN]
+  migrate:
+    <<: *runtime
+    restart: "no"
+    command: [python, -m, app.migrate]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://support_owner:${POSTGRES_PASSWORD}@db:5432/support
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+    volumes:
+      [
+        "${SHARED_ROOT:?Set shared root}/accounts.json:/run/secrets/accounts.json:ro",
+      ]
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    <<: *runtime
+    healthcheck:
+      test:
+        [
+          CMD,
+          python,
+          -c,
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/ready', timeout=3)",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+  worker:
+    <<: *runtime
+    command: [python, -m, app.worker]
+    volumes:
+      ["${SHARED_ROOT:?Set shared root}/imports:/imports:ro", updates:/updates]
+    networks: [backend, edge]
+    environment:
+      <<: *app-env
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN}
+      OPENCLAW_URL: ws://gateway:18789
+    secrets: [agent_device]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      gateway: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          CMD,
+          python,
+          -c,
+          'import os,psycopg; c=psycopg.connect(os.environ[''DATABASE_URL'']); r=c.execute("SELECT last_seen>now()-interval ''10 seconds'' FROM worker_heartbeats WHERE name=''outbox''").fetchone(); assert r and r[0]',
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+  web:
+    image: ${WEB_IMAGE:?Set immutable web image}
+    pull_policy: never
+    ports: ["80:8080", "443:8443"]
+    volumes:
+      - "${SHARED_ROOT}/tls:/etc/nginx/tls:ro"
+      - "${SHARED_ROOT}/acme:/var/www/acme:ro"
+    networks: [backend, edge]
+    read_only: true
+    tmpfs: [/tmp, /var/cache/nginx, /var/run]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    mem_limit: 256m
+    pids_limit: 128
+    logging: *logging
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/health]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  provider:
+    <<: *runtime
+    command:
+      [
+        python,
+        -m,
+        uvicorn,
+        app.provider:app,
+        --host,
+        0.0.0.0,
+        --port,
+        "8000",
+        --no-access-log,
+        --no-proxy-headers,
+      ]
+    environment:
+      DATABASE_URL: postgresql://support_app:${APP_DB_PASSWORD}@db:5432/support
+      SUPPORT_PROVIDER_TOKEN: ${SUPPORT_PROVIDER_TOKEN}
+    volumes: []
+    secrets: [polza_key]
+    networks: [backend, edge]
+    healthcheck:
+      test:
+        [
+          CMD,
+          python,
+          -c,
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+  agent-init:
+    image: ghcr.io/openclaw/openclaw:2026.11.10@sha256:230afbdd8344310cac1e2d8e5dfad67315e82f3757692014310e77653639acb0
+    pull_policy: never
+    user: "0:0"
+    entrypoint: [node, /agent/init.mjs]
+    networks: [backend]
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    volumes:
+      - agent_state:/state
+      - ./infra/agent:/agent:ro
+      - "${SHARED_ROOT:?Set shared root}/agent/openclaw.json:/bootstrap/openclaw.json:ro"
+      - ./infra/agent/AGENTS.md:/bootstrap/AGENTS.md:ro
+    logging: *logging
+  gateway:
+    image: ghcr.io/openclaw/openclaw:2026.11.10@sha256:230afbdd8344310cac1e2d8e5dfad67315e82f3757692014310e77653639acb0
+    pull_policy: never
+    user: "1000:1000"
+    group_add: ["20001"]
+    entrypoint: [node, /agent/start.mjs]
+    environment:
+      OPENCLAW_STATE_DIR: /home/node/.openclaw
+      XDG_CACHE_HOME: /tmp/openclaw-cache
+      OPENCLAW_CONFIG_PATH: /home/node/.openclaw/config/openclaw.json
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN}
+      SUPPORT_INTERNAL_TOKEN: ${SUPPORT_INTERNAL_TOKEN}
+      SUPPORT_PROVIDER_TOKEN: ${SUPPORT_PROVIDER_TOKEN}
+      OPENCLAW_DISABLE_BONJOUR: "1"
+      OPENCLAW_SKIP_CHANNELS: "1"
+      OPENCLAW_EXEC_SHELL_SNAPSHOT: "0"
+      OPENCLAW_NO_RESPAWN: "1"
+    volumes:
+      - agent_state:/home/node/.openclaw
+      - ./infra/agent:/agent:ro
+      - ./infra/agent/plugin:/store-plugin:ro
+    secrets: [agent_device]
+    networks: [backend]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 4g
+    cpus: 2
+    pids_limit: 256
+    restart: unless-stopped
+    stop_grace_period: 20s
+    logging: *logging
+    depends_on:
+      agent-init: { condition: service_completed_successfully }
+      api: { condition: service_healthy }
+      provider: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "require('fs').accessSync('/home/node/.openclaw/worker-ready');fetch('http://127.0.0.1:18789/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+
+networks:
+  backend:
+    internal: true
+  edge:
+volumes:
+  database:
+  agent_state:
+  updates:
+secrets:
+  agent_device:
+    file: "${SHARED_ROOT:?Set shared root}/agent/device.json"
+  polza_key:
+    file: "${SHARED_ROOT:?Set shared root}/agent/polza.key"

@@ -1,0 +1,80 @@
+#!/bin/bash
+set -Eeuo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+unset DOCKER_CONTEXT COMPOSE_FILE COMPOSE_PROJECT_NAME
+export DOCKER_HOST=unix:///var/run/docker.sock
+export GIT_SSH_COMMAND='ssh -F /dev/null -i /srv/ai-support/github-read -o IdentitiesOnly=yes -o IdentityAgent=none -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/srv/ai-support/github_known_hosts'
+[[ $EUID -eq 0 && $# -eq 1 && $1 =~ ^[0-9a-f]{40}$ && -f /etc/ai-support-server ]] || exit 64
+umask 077
+base=/srv/ai-support
+sha=$1
+exec 9>"$base/deploy.lock"
+flock -n 9 || { printf '%s\n' 'Another deployment is running.' >&2; exit 75; }
+git -C "$base/repo" fetch --prune origin main
+git -C "$base/repo" merge-base --is-ancestor "$sha" origin/main
+[[ $(git -C "$base/repo" rev-parse "$sha^{commit}") == "$sha" ]]
+release="$base/releases/$sha"
+mkdir -p "$base/releases" "$base/backups"
+if [[ ! -d $release ]]; then
+  mkdir "$release"
+  git -C "$base/repo" archive "$sha" | tar -x -C "$release"
+fi
+cd "$release"
+python3 scripts/prepare_server.py
+if [[ ! -f release.env ]]; then
+  docker build --pull --label "org.opencontainers.image.revision=$sha" --target runtime -t "ai-support-backend:$sha" backend
+  docker build --pull --label "org.opencontainers.image.revision=$sha" --build-arg NGINX_CONFIG=nginx.server.conf --build-arg PUBLIC_SUPPORT_ORIGIN=https://support.itc-hub.ru -t "ai-support-web:$sha" frontend
+  backend=$(docker image inspect "ai-support-backend:$sha" --format '{{.Id}}')
+  web=$(docker image inspect "ai-support-web:$sha" --format '{{.Id}}')
+  printf 'BACKEND_IMAGE=%s\nWEB_IMAGE=%s\n' "$backend" "$web" > release.env
+fi
+compose=(docker compose --project-name ai-support-server --env-file "$base/shared/server.env" --env-file "$release/release.env" -f "$release/compose.server.yaml")
+"${compose[@]}" config --quiet
+# Fetch only the explicitly pinned third-party images.
+"${compose[@]}" pull db gateway agent-init
+"${compose[@]}" run --rm --no-deps --entrypoint nginx web -t
+previous=$(readlink -f "$base/current" || true)
+changed=0
+recover() {
+  code=$?
+  if [[ $changed == 1 && -n $previous && $previous != "$release" && -f $previous/release.env ]]; then
+    if diff -qr "$previous/backend/migrations" "$release/backend/migrations" >/dev/null; then
+      printf '%s\n' 'Restoring previous application images; migration files are identical.' >&2
+      docker compose --project-name ai-support-server --env-file "$base/shared/server.env" --env-file "$previous/release.env" -f "$previous/compose.server.yaml" up -d --wait --wait-timeout 240 || true
+    else
+      printf '%s\n' 'Deployment failed after a schema change. Backup retained; automatic DB rollback is prohibited.' >&2
+    fi
+  fi
+  exit "$code"
+}
+trap recover ERR
+if [[ -n $previous && -f $previous/release.env ]]; then
+  old=(docker compose --project-name ai-support-server --env-file "$base/shared/server.env" --env-file "$previous/release.env" -f "$previous/compose.server.yaml")
+  changed=1
+  "${old[@]}" stop web worker gateway api provider
+  backup="$base/backups/$(date -u +%Y%m%dT%H%M%SZ)-${sha:0:12}"
+  mkdir "$backup"
+  "${old[@]}" exec -T db pg_dump -U support_owner -d support -Fc > "$backup/database.dump"
+  test -s "$backup/database.dump"
+  cp "$previous/release.json" "$backup/previous-release.json"
+fi
+changed=1
+"${compose[@]}" up -d --wait --wait-timeout 240
+curl --fail --silent --show-error --max-time 15 https://support.itc-hub.ru/api/health/ready >/dev/null
+curl --fail --silent --show-error --max-time 15 https://demo.itc-hub.ru/ >/dev/null
+python3 - "$sha" <<'PY'
+import hashlib,json,pathlib,subprocess,sys
+root=pathlib.Path.cwd()
+images={}
+for line in (root/'release.env').read_text().splitlines():
+    name,value=line.split('=',1)
+    image=json.loads(subprocess.check_output(['docker','image','inspect',value]))[0]
+    images[name]={'id':image['Id'],'architecture':image['Architecture'],'os':image['Os']}
+manifest={'commit':sys.argv[1],'images':images,'migrations':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((root/'backend/migrations').glob('*.sql'))},'compose_sha256':hashlib.sha256((root/'compose.server.yaml').read_bytes()).hexdigest()}
+(root/'release.json').write_text(json.dumps(manifest,indent=2)+'\n')
+PY
+ln -sfn "$release" "$base/current.next"
+mv -Tf "$base/current.next" "$base/current"
+if [[ -n $previous && $previous != "$release" ]]; then ln -sfn "$previous" "$base/previous"; fi
+trap - ERR
+printf 'Deployed %s\n' "$sha"

@@ -1,0 +1,43 @@
+name: Verify
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: docker compose -f compose.ci.yaml run --build --rm tests
+      - if: always()
+        run: docker compose -f compose.ci.yaml down -v
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --prefix frontend --ignore-scripts
+      - run: npm run check --prefix frontend
+      - run: docker build --build-arg NGINX_CONFIG=nginx.server.conf --build-arg PUBLIC_SUPPORT_ORIGIN=https://support.itc-hub.ru -t ai-support-ci-web frontend
+      - name: Validate HTTPS proxy configuration
+        run: |
+          mkdir -p /tmp/ai-support-ci-tls
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=ci.invalid -keyout /tmp/ai-support-ci-tls/privkey.pem -out /tmp/ai-support-ci-tls/fullchain.pem 2>/dev/null
+          chmod 644 /tmp/ai-support-ci-tls/*.pem
+          docker run --rm --network none --entrypoint nginx -v /tmp/ai-support-ci-tls:/etc/nginx/tls:ro ai-support-ci-web -t

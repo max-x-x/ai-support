@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+[[ $EUID -eq 0 && -f /etc/ai-support-server ]] || exit 64
+lineage=/etc/letsencrypt/live/support.itc-hub.ru
+if [[ -n ${RENEWED_LINEAGE:-} && $RENEWED_LINEAGE != "$lineage" ]]; then exit 0; fi
+folder=/srv/ai-support/shared/tls
+install -d -m 750 -g 101 "$folder"
+for name in fullchain.pem privkey.pem; do
+  install -m 640 -g 101 "$lineage/$name" "$folder/$name.next"
+  mv -f "$folder/$name.next" "$folder/$name"
+done
+container=$(docker --host unix:///var/run/docker.sock ps -q --filter label=com.docker.compose.project=ai-support-server --filter label=com.docker.compose.service=web)
+if [[ -n $container ]]; then
+  docker --host unix:///var/run/docker.sock exec "$container" nginx -t
+  docker --host unix:///var/run/docker.sock exec "$container" nginx -s reload
+fi

@@ -14,10 +14,12 @@ TOP = [
     ".gitignore",
     ".env.example",
     "compose.app.yaml",
+    "compose.server.yaml",
+    "compose.ci.yaml",
     "compose.phase0.yaml",
     "compose.phase0-live.yaml",
 ]
-TREES = ["backend", "frontend", "infra", "scripts", "tests"]
+TREES = [".github", "backend", "frontend", "infra", "scripts", "tests"]
 DOCS = [
     "implementation-plan.md",
     "requirements.md",
@@ -46,6 +48,7 @@ DOCS = [
     "review-fixes-report.md",
     "final-review-2026-11-27.md",
     "deployment-plan.md",
+    "server-operations.md",
 ]
 EXCLUDED = {
     "node_modules",
