@@ -34,17 +34,22 @@ button:focus-visible {
   box-shadow: 0 8px 26px #48233130;
   font-weight: 600;
 }
+.launcher[aria-expanded="true"] {
+  visibility: hidden;
+}
 section {
   position: absolute;
-  bottom: 60px;
+  bottom: 0;
   right: 0;
-  width: 420px;
-  height: min(700px, calc(100dvh - 110px));
-  border: 1px solid #ddd;
-  border-radius: 16px;
+  width: 400px;
+  height: min(650px, calc(100dvh - 48px));
+  border: 1px solid #e3dce2;
+  border-radius: 18px;
   overflow: hidden;
   background: white;
-  box-shadow: 0 20px 70px #29202c26;
+  box-shadow:
+    0 16px 54px #25141f2d,
+    0 3px 10px #25141f12;
 }
 iframe {
   position: absolute;
@@ -68,11 +73,15 @@ section > button:not(.close) {
 @media (max-width: 540px) {
   :host {
     right: 12px;
-    bottom: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
   }
   section {
     width: calc(100vw - 24px);
-    height: calc(100dvh - 90px);
-    bottom: 58px;
+    height: min(780px, calc(100dvh - 82px - env(safe-area-inset-bottom)));
+  }
+}
+@media (max-width: 540px) and (max-height: 500px) {
+  section {
+    height: calc(100dvh - 24px - env(safe-area-inset-bottom));
   }
 }

@@ -111,7 +111,7 @@ test("full journey: widget agent, human handoff, exact PDF, consent and private 
     ).json();
     await f.getByRole("button", { name: "КП и демосчёт", exact: true }).click();
     const d = f.getByRole("dialog", { name: "Документы диалога" });
-    await expect(f.locator(".document-launch")).toHaveAttribute("inert", "");
+    await expect(f.locator("[inert] .document-launch")).toHaveCount(1);
     await d.getByRole("button", { name: "Заполнить демоданные" }).click();
     await d.getByLabel("Количество лицензий / пакетов").fill("2");
     await d.getByRole("button", { name: "Проверить цену и условия" }).click();

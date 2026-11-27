@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Headphones, ShieldCheck, X, FileText } from "lucide-react";
+import {
+  BadgePercent,
+  FileText,
+  Headphones,
+  Minus,
+  UserRound,
+} from "lucide-react";
 import { DocumentsPanel } from "./DocumentsPanel";
 import { OutcomeControls } from "./OutcomeControls";
 import { webTransport, type ClientTransport } from "../api";
@@ -7,6 +13,28 @@ import type { ClientSession, Conversation } from "../api";
 import { ErrorNote } from "./ui";
 import { History, Composer } from "./chat";
 import { useEvents } from "../hooks/useEvents";
+
+function chatStatus(
+  conversation: Conversation | undefined,
+  connected: boolean,
+) {
+  switch (conversation?.status) {
+    case "manager_active":
+      return conversation.owner_name
+        ? `${conversation.owner_name} в диалоге`
+        : "Менеджер в диалоге";
+    case "closed":
+      return "Обращение завершено";
+    case "waiting_for_manager":
+      return "На ваше сообщение ответит менеджер";
+    case "bot_active":
+      if (conversation.agent_mode === "fixture")
+        return "Проверочный режим · без вызова модели";
+      return connected ? "На связи · ИИ" : "Подключаемся…";
+    default:
+      return "Подключаемся…";
+  }
+}
 
 export function ClientChat({
   onClose,
@@ -81,46 +109,23 @@ export function ClientChat({
     >
       <header className="chat-header">
         <div className="support-mark">
-          <Headphones size={24} />
+          <Headphones size={20} aria-hidden="true" />
         </div>
-        <div>
+        <div className="chat-heading">
           <strong>Поддержка Softline</strong>
-          <span>{connected ? "На связи с командой" : "Подключаемся…"}</span>
+          <span role="status">
+            {chatStatus(session?.conversation, connected)}
+          </span>
         </div>
         <button
           className="icon-button"
           onClick={onClose}
           aria-label="Закрыть чат"
         >
-          <X size={20} />
+          <Minus size={18} aria-hidden="true" />
         </button>
       </header>
-      {session && (
-        <div className="chat-banner">
-          <ShieldCheck size={16} />
-          <span>
-            {session.conversation.status === "manager_active"
-              ? `${session.conversation.owner_name} в диалоге`
-              : session.conversation.status === "closed"
-                ? "Обращение завершено"
-                : session.conversation.status === "bot_active"
-                  ? session.conversation.agent_mode === "fixture"
-                    ? "Проверочный режим · без вызова модели"
-                    : "Вам помогает ИИ · менеджер всегда доступен"
-                  : "На ваше сообщение ответит менеджер"}
-          </span>
-        </div>
-      )}
       <ErrorNote message={error} />
-      {session && (
-        <button
-          className="document-launch"
-          onClick={() => setDocumentsOpen(true)}
-        >
-          <FileText size={16} />
-          КП и демосчёт
-        </button>
-      )}
       {session && documentsOpen && (
         <DocumentsPanel
           conversation={session.conversation}
@@ -139,60 +144,6 @@ export function ClientChat({
           {session.conversation.selected_offers.map((o) => (
             <span key={o.offer_id}>{o.name}</span>
           ))}
-        </div>
-      )}
-      {session?.conversation.status === "bot_active" && (
-        <div className="client-agent-actions">
-          <button
-            disabled={actionBusy}
-            onClick={async () => {
-              setActionBusy(true);
-              try {
-                await transport.request(
-                  `/client/conversations/${session.conversation.id}/handoff`,
-                  {},
-                  session.csrf,
-                );
-                await refresh();
-              } catch (e) {
-                setError((e as Error).message);
-              } finally {
-                setActionBusy(false);
-              }
-            }}
-          >
-            Позвать менеджера
-          </button>
-          {!session.conversation.discount_requested && (
-            <button
-              disabled={actionBusy}
-              onClick={async () => {
-                setActionBusy(true);
-                try {
-                  await transport.request(
-                    `/client/conversations/${session.conversation.id}/discount`,
-                    {},
-                    session.csrf,
-                  );
-                  await transport.request(
-                    `/client/conversations/${session.conversation.id}/messages`,
-                    {
-                      text: "Можно рассчитать выбранное предложение со скидкой 5%?",
-                      external_id: discountId.current,
-                    },
-                    session.csrf,
-                  );
-                  await refresh();
-                } catch (e) {
-                  setError((e as Error).message);
-                } finally {
-                  setActionBusy(false);
-                }
-              }}
-            >
-              Запросить скидку 5%
-            </button>
-          )}
         </div>
       )}
       {!session ? (
@@ -226,30 +177,97 @@ export function ClientChat({
                 setError((e as Error).message);
               }
             }}
-          />
-          <OutcomeControls
-            conversation={session.conversation}
-            csrf={session.csrf}
-            transport={transport}
-            onUpdate={() => void refresh()}
-          />
-          <Composer
-            initial={prefill}
-            placeholder="Чем можем помочь?"
-            onSend={async (text, id) => {
-              await transport.request(
-                `/client/conversations/${session.conversation.id}/messages`,
-                { text, external_id: id },
-                session.csrf,
-              );
-              await refresh();
-            }}
-          />
+          >
+            <OutcomeControls
+              conversation={session.conversation}
+              csrf={session.csrf}
+              transport={transport}
+              onUpdate={() => void refresh()}
+            />
+          </History>
+          <div className="client-chat-controls">
+            <div className="client-chat-actions">
+              <button
+                className="document-launch"
+                aria-haspopup="dialog"
+                onClick={() => setDocumentsOpen(true)}
+              >
+                <FileText size={15} aria-hidden="true" />
+                КП и демосчёт
+              </button>
+              {session.conversation.status === "bot_active" && (
+                <>
+                  <button
+                    disabled={actionBusy}
+                    onClick={async () => {
+                      setActionBusy(true);
+                      try {
+                        await transport.request(
+                          `/client/conversations/${session.conversation.id}/handoff`,
+                          {},
+                          session.csrf,
+                        );
+                        await refresh();
+                      } catch (e) {
+                        setError((e as Error).message);
+                      } finally {
+                        setActionBusy(false);
+                      }
+                    }}
+                  >
+                    <UserRound size={15} aria-hidden="true" />
+                    Позвать менеджера
+                  </button>
+                  {!session.conversation.discount_requested && (
+                    <button
+                      disabled={actionBusy}
+                      onClick={async () => {
+                        setActionBusy(true);
+                        try {
+                          await transport.request(
+                            `/client/conversations/${session.conversation.id}/discount`,
+                            {},
+                            session.csrf,
+                          );
+                          await transport.request(
+                            `/client/conversations/${session.conversation.id}/messages`,
+                            {
+                              text: "Можно рассчитать выбранное предложение со скидкой 5%?",
+                              external_id: discountId.current,
+                            },
+                            session.csrf,
+                          );
+                          await refresh();
+                        } catch (e) {
+                          setError((e as Error).message);
+                        } finally {
+                          setActionBusy(false);
+                        }
+                      }}
+                    >
+                      <BadgePercent size={15} aria-hidden="true" />
+                      Запросить скидку 5%
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+            <Composer
+              initial={prefill}
+              compact
+              placeholder="Напишите сообщение…"
+              onSend={async (text, id) => {
+                await transport.request(
+                  `/client/conversations/${session.conversation.id}/messages`,
+                  { text, external_id: id },
+                  session.csrf,
+                );
+                await refresh();
+              }}
+            />
+          </div>
         </>
       )}
-      <div className="chat-footer">
-        Софтлайн Решения <span>·</span> Забота о вашем бизнесе
-      </div>
     </section>
   );
 }

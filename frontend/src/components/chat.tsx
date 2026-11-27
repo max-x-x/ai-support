@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { AgentCards } from "./AgentCards";
-import { ArrowDown, Check, CheckCheck, Headphones, Send } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  CheckCheck,
+  Headphones,
+  Send,
+} from "lucide-react";
 import { shortTime } from "../api";
 import type { Conversation } from "../api";
 import { ErrorNote } from "./ui";
@@ -10,11 +18,13 @@ export function History({
   side,
   greeting,
   onSelect,
+  children,
 }: {
   conversation: Conversation;
   side: "client" | "staff";
   greeting?: string;
   onSelect?: (offer_id: string, selected: boolean) => Promise<void>;
+  children?: ReactNode;
 }) {
   const scroll = useRef<HTMLDivElement>(null),
     stick = useRef(true);
@@ -76,27 +86,28 @@ export function History({
             const own =
               (side === "client" && m.author_role === "customer") ||
               (side === "staff" && m.author_role === "manager");
+            const cards = (
+              <AgentCards
+                message={m}
+                selected={conversation.selected_offers?.map((o) => o.offer_id)}
+                onSelect={onSelect}
+                compact={side === "client"}
+              />
+            );
             return (
               <div key={m.id} className={`message-row ${own ? "own" : ""}`}>
                 <div className="bubble">
-                  <span className="message-author">
-                    {m.author_role === "customer" && side === "client"
-                      ? "Вы"
-                      : m.author_label}
-                  </span>
+                  {!(own && side === "client") && (
+                    <span className="message-author">{m.author_label}</span>
+                  )}
                   <div className="message-text">{m.body}</div>
-                  <AgentCards
-                    message={m}
-                    selected={conversation.selected_offers?.map(
-                      (o) => o.offer_id,
-                    )}
-                    onSelect={onSelect}
-                  />
+                  {side === "staff" && cards}
                   <div className="message-time">
                     {shortTime(m.created_at)}{" "}
                     {own && <CheckCheck size={13} aria-label="Сохранено" />}
                   </div>
                 </div>
+                {side === "client" && cards}
               </div>
             );
           })
@@ -116,6 +127,7 @@ export function History({
               : "ИИ проверяет данные и готовит ответ…"}
           </div>
         )}
+        {children}
       </div>
       {below && (
         <button
@@ -141,11 +153,13 @@ export function Composer({
   placeholder,
   onSend,
   initial = "",
+  compact = false,
 }: {
   disabled?: boolean;
   placeholder: string;
   onSend: (text: string, id: string) => Promise<void>;
   initial?: string;
+  compact?: boolean;
 }) {
   const [text, setText] = useState(initial),
     [busy, setBusy] = useState(false),
@@ -179,7 +193,7 @@ export function Composer({
           value={text}
           maxLength={4000}
           disabled={disabled || busy}
-          rows={2}
+          rows={compact ? 1 : 2}
           placeholder={placeholder}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -199,17 +213,19 @@ export function Composer({
           disabled={disabled || busy || !text.trim()}
           onClick={() => void send()}
         >
-          <Send size={18} />
+          {compact ? <ArrowUp size={19} /> : <Send size={18} />}
         </button>
       </div>
-      <div className="composer-hint">
-        <span>
-          {busy
-            ? "Сохраняем сообщение…"
-            : "Enter — отправить · Shift + Enter — новая строка"}
-        </span>
-        <span>{text.length ? `${text.length} / 4000` : ""}</span>
-      </div>
+      {(!compact || busy) && (
+        <div className="composer-hint">
+          <span>
+            {busy
+              ? "Сохраняем сообщение…"
+              : "Enter — отправить · Shift + Enter — новая строка"}
+          </span>
+          <span>{text.length ? `${text.length} / 4000` : ""}</span>
+        </div>
+      )}
     </div>
   );
 }

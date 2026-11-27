@@ -2,21 +2,6 @@
   color: #7d4e8b;
   background: #f3edf7;
 }
-.client-agent-actions {
-  display: flex;
-  gap: 10px;
-  padding: 10px 20px;
-  border-bottom: 1px solid #edf0f4;
-  flex-wrap: wrap;
-}
-.client-agent-actions button {
-  background: #faf2f5;
-  border: 1px solid #ecd5de;
-  color: var(--brand);
-  border-radius: 6px;
-  padding: 8px 10px;
-  font-size: 11px;
-}
 .chat-product,
 .chat-quote {
   margin-top: 14px;
