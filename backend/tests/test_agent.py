@@ -131,6 +131,9 @@ async def test_non_identifier_search_still_applies_license_filters(browsers, ena
     )
     assert absent["total"] == 0 and absent["offers"] == []
     assert absent["ref"].startswith("catalog_query:")
+    blank = await tool(turn, "support_catalog_search", {"query": "   ", "license_kind": "renewal"})
+    assert [o["offer_id"] for o in blank["offers"]] == ["102"]
+    assert blank["filter_conflicts"] == []
 
 
 async def test_text_only_adapter_delivers_committed_quote(browsers, enabled, stage, monkeypatch):

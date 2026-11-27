@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="AI Support для Softline Store: реальный демостенд, непрерывное видео, экономика и описание решения."
+    />
+    <title>AI Support — материалы проекта</title>
+    <link rel="stylesheet" href="materials.css" />
+  </head>
+  <body>
+    <header>
+      <a href="https://demo.itc-hub.ru/">Софтлайн Решения</a
+      ><span>ИИкузница · клиентские сценарии</span>
+    </header>
+    <main>
+      <section class="intro">
+        <p class="eyebrow">AI SUPPORT ДЛЯ SOFTLINE STORE</p>
+        <h1>От вопроса о продукте<br />до расчёта и помощи команды</h1>
+        <p class="lead">
+          Агент консультирует по каталогу и базе знаний, считает скидку до 5% и
+          передаёт сложный вопрос менеджеру вместе с историей. Работающий стенд,
+          документы и материалы демонстрации собраны здесь.
+        </p>
+        <nav aria-label="Ссылки на стенд">
+          <a class="primary" href="https://demo.itc-hub.ru/"
+            >Попробовать виджет ↗</a
+          >
+          <a href="https://support.itc-hub.ru/">Открыть витрину ↗</a>
+          <a href="https://support.itc-hub.ru/admin">Кабинет команды ↗</a>
+        </nav>
+      </section>
+      <section aria-labelledby="video-title">
+        <div class="section-top">
+          <h2 id="video-title">Демонстрация на реальном стенде</h2>
+          <a href="demo.mp4" download>Скачать MP4</a>
+        </div>
+        <video
+          controls
+          preload="metadata"
+          poster="poster.png"
+          aria-label="Непрерывная демонстрация AI Support"
+        >
+          <source src="demo.mp4" type="video/mp4" />
+          <track
+            default
+            kind="subtitles"
+            srclang="ru"
+            label="Описание шагов"
+            src="demo.vtt"
+          />
+          Ваш браузер не поддерживает видео.
+          <a href="demo.mp4">Скачать запись</a>.
+        </video>
+        <p class="caption">
+          Один непрерывный фрагмент, без склеек и подмен. Настоящая модель через
+          Polza, реальный HTTPS-сервер. Демореквизиты вымышлены. Субтитры
+          объясняют действия; озвучки нет.
+        </p>
+      </section>
+      <section aria-labelledby="files-title">
+        <h2 id="files-title">Материалы для оценки</h2>
+        <div class="files">
+          <a href="economics.xlsx" download
+            ><span>XLSX</span>
+            <h3>Экономика решения</h3>
+            <p>
+              Шаблон организаторов, фактические списания демонстрационного
+              диалога и аренда сервера 10 000 ₽/месяц. Допущения отделены от
+              замеров.
+            </p></a
+          >
+          <a href="solution.md" download
+            ><span>ОПИСАНИЕ</span>
+            <h3>Решение и архитектура</h3>
+            <p>
+              Сценарии, устройство агента, компоненты, источники данных и
+              границы текущей реализации.
+            </p></a
+          >
+          <a href="reviewer-guide.md" download
+            ><span>ПРОВЕРКА</span>
+            <h3>Инструкция для жюри</h3>
+            <p>
+              Адреса и короткий маршрут проверки. Доступ в кабинет передаётся
+              отдельно.
+            </p></a
+          >
+          <a href="pitch.md" download
+            ><span>ВЫСТУПЛЕНИЕ</span>
+            <h3>Текст короткого питча</h3>
+            <p>
+              Проблема, путь клиента, контроль знаний и расходов, фактический
+              результат.
+            </p></a
+          >
+        </div>
+      </section>
+      <section class="facts" aria-label="Возможности решения">
+        <article>
+          <strong>135 958</strong
+          ><span>предложений в снимке каталога на 27.11.2026</span>
+        </article>
+        <article>
+          <strong>31 / 95</strong
+          ><span>публичная статья / поисковый фрагмент базы знаний</span>
+        </article>
+        <article>
+          <strong>150 ₽</strong
+          ><span>суточный лимит ИИ по Москве; управление в админке</span>
+        </article>
+      </section>
+      <section class="details">
+        <div>
+          <h2>Что проверяет сервер</h2>
+          <p>
+            Цена и количество берутся из каталога, скидка ограничена 5%.
+            Источники связаны с конкретным ответом. При смене владельца поздний
+            ответ ИИ не отправляется. Новые знания проходят одобрение
+            администратора.
+          </p>
+        </div>
+        <div>
+          <h2>Что входит в стенд</h2>
+          <p>
+            FastAPI и worker из одной кодовой базы, PostgreSQL, OpenClaw, React
+            и один Nginx. Доставка через GitHub Actions по SHA, HTTPS,
+            ежедневное обновление источников и резервные копии.
+          </p>
+        </div>
+        <div>
+          <h2>Границы демонстрации</h2>
+          <p>
+            КП и счёт — черновики, без реальных заказов и платежей. Webim, почта
+            и мессенджеры пока не подключены. Один модельный ход выполняется
+            одновременно. Синтетический показ не подтверждает точность на
+            реальном потоке.
+          </p>
+        </div>
+      </section>
+      <footer>
+        <span>Материалы от 27 ноября 2026 года</span
+        ><a href="https://github.com/max-x-x/ai-support"
+          >Репозиторий проекта ↗</a
+        ><a href="checksums.txt">Контрольные суммы файлов</a>
+      </footer>
+    </main>
+  </body>
+</html>

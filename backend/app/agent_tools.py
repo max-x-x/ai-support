@@ -277,7 +277,7 @@ async def execute(conn, turn, conversation, name, data):
         # An explicit identity is stronger than optional model-inferred filters.
         # Report conflicts instead of asserting that an existing offer is absent.
         conflicts = []
-        if found["version"]:
+        if found["version"] and canonical(data.query):
             identity = canonical(data.query)
             exact = await many(
                 conn,
