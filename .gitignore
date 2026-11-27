@@ -16,7 +16,7 @@ artifacts/
 # Internal planning context about the previous project is not product source.
 docs/reference-bot-context.md
 docs/reference-bot-chats.json
-node_modules/
+node_modules
 frontend/dist/
 *.tsbuildinfo
 .pytest_cache/

@@ -44,6 +44,7 @@ DOCS = [
     "acceptance-matrix.md",
     "submission.md",
     "review-fixes-report.md",
+    "final-review-2026-11-27.md",
     "deployment-plan.md",
 ]
 EXCLUDED = {
