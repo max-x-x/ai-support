@@ -110,14 +110,6 @@ video {
   min-height: 2lh;
   margin: 8px 0 0;
 }
-.video-nav {
-  margin-top: 12px;
-  gap: 8px;
-}
-.video-nav a {
-  padding: 9px 12px;
-  font-size: 14px;
-}
 .files {
   display: grid;
   grid-template-columns: 1fr 1fr;
