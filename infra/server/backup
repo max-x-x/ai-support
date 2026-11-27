@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[[ $EUID -eq 0 && -f /etc/ai-support-server ]] || exit 64
+umask 077
+base=/srv/ai-support
+exec 9>"$base/deploy.lock"
+flock -n 9 || exit 75
+release=$(readlink -f "$base/current")
+[[ -f $release/release.json ]]
+compose=(docker --host unix:///var/run/docker.sock compose --project-name ai-support-server --env-file "$base/shared/server.env" --env-file "$release/release.env" -f "$release/compose.server.yaml")
+folder="$base/backups/daily/$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -p "$folder"
+"${compose[@]}" exec -T db pg_dump -U support_owner -d support -Fc > "$folder/database.dump.partial"
+test -s "$folder/database.dump.partial"
+"${compose[@]}" exec -T db pg_restore --list < "$folder/database.dump.partial" > "$folder/database.contents"
+mv "$folder/database.dump.partial" "$folder/database.dump"
+tar -czf "$folder/server-config.tar.gz" -C "$base/shared" server.env accounts.json agent
+cp "$release/release.json" "$folder/release.json"
+(cd "$folder" && sha256sum database.dump server-config.tar.gz release.json > SHA256SUMS)
+printf '%s\n' "$folder"
+# Only complete daily backups created by this command, older than 14 days.
+find "$base/backups/daily" -mindepth 2 -maxdepth 2 -name SHA256SUMS -mtime +14 -print0 | while IFS= read -r -d '' manifest; do
+  directory=${manifest%/SHA256SUMS}
+  [[ ${directory##*/} =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || continue
+  rm -rf -- "$directory"
+done
