@@ -49,6 +49,7 @@ DOCS = [
     "final-review-2026-11-27.md",
     "deployment-plan.md",
     "server-operations.md",
+    "deployment-report-2026-11-27.md",
 ]
 EXCLUDED = {
     "node_modules",
