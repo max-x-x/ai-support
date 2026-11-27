@@ -27,7 +27,8 @@ if [[ ! -f release.env ]]; then
   docker build --pull --label "org.opencontainers.image.revision=$sha" --build-arg NGINX_CONFIG=nginx.server.conf --build-arg PUBLIC_SUPPORT_ORIGIN=https://support.itc-hub.ru -t "ai-support-web:$sha" frontend
   backend=$(docker image inspect "ai-support-backend:$sha" --format '{{.Id}}')
   web=$(docker image inspect "ai-support-web:$sha" --format '{{.Id}}')
-  printf 'BACKEND_IMAGE=%s\nWEB_IMAGE=%s\n' "$backend" "$web" > release.env
+  printf 'BACKEND_IMAGE=%s\nWEB_IMAGE=%s\n' "$backend" "$web" > release.env.next
+  mv release.env.next release.env
 fi
 compose=(docker compose --project-name ai-support-server --env-file "$base/shared/server.env" --env-file "$release/release.env" -f "$release/compose.server.yaml")
 "${compose[@]}" config --quiet
@@ -42,6 +43,7 @@ recover() {
   if [[ $changed == 1 && -n $previous && $previous != "$release" && -f $previous/release.env ]]; then
     if diff -qr "$previous/backend/migrations" "$release/backend/migrations" >/dev/null; then
       printf '%s\n' 'Restoring previous application images; migration files are identical.' >&2
+      python3 "$previous/scripts/prepare_server.py"
       docker compose --project-name ai-support-server --env-file "$base/shared/server.env" --env-file "$previous/release.env" -f "$previous/compose.server.yaml" up -d --wait --wait-timeout 240 || true
     else
       printf '%s\n' 'Deployment failed after a schema change. Backup retained; automatic DB rollback is prohibited.' >&2
@@ -75,6 +77,16 @@ for line in (root/'release.env').read_text().splitlines():
 manifest={'commit':sys.argv[1],'images':images,'migrations':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((root/'backend/migrations').glob('*.sql'))},'compose_sha256':hashlib.sha256((root/'compose.server.yaml').read_bytes()).hexdigest()}
 (root/'release.json').write_text(json.dumps(manifest,indent=2)+'\n')
 PY
+# Refresh root-owned helpers from the successfully deployed, verified source.
+for helper in deploy deploy-entry renew-tls backup; do
+  install -m 755 "infra/server/$helper" "/usr/local/sbin/ai-support-$helper.next"
+  mv -f "/usr/local/sbin/ai-support-$helper.next" "/usr/local/sbin/ai-support-$helper"
+done
+install -m 755 infra/server/renew-tls /etc/letsencrypt/renewal-hooks/deploy/ai-support
+install -m 644 infra/server/ai-support-backup.service /etc/systemd/system/ai-support-backup.service
+install -m 644 infra/server/ai-support-backup.timer /etc/systemd/system/ai-support-backup.timer
+systemctl daemon-reload
+systemctl enable --now ai-support-backup.timer
 ln -sfn "$release" "$base/current.next"
 mv -Tf "$base/current.next" "$base/current"
 if [[ -n $previous && $previous != "$release" ]]; then ln -sfn "$previous" "$base/previous"; fi
